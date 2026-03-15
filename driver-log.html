@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="運行管理">
+<title>運行管理</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; min-height: 100dvh;
+    background: linear-gradient(135deg, #141414 0%, #1e1e1e 100%);
+    font-family: 'Helvetica Neue', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    color: #fff;
+    display: flex; flex-direction: column; align-items: center;
+    transition: background 0.6s ease;
+  }
+  #app { width: 100%; max-width: 430px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(1.3); }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  button:active { opacity: 0.7; transform: scale(0.97) !important; }
+
+  #header {
+    width: 100%; padding: 52px 24px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  #header-title-sub { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 2px; text-transform: uppercase; }
+  #header-title { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; }
+  #status-badge { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.08); border-radius: 20px; padding: 6px 14px; }
+  #status-dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  #status-dot.active { animation: pulse 1.5s infinite; }
+  #status-label { font-size: 13px; font-weight: 600; color: #555; }
+
+  #tabs { display: flex; width: 100%; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .tab-btn {
+    flex: 1; padding: 11px 4px; background: none; border: none;
+    color: #fff; font-size: 12px; font-weight: 600;
+    border-bottom: 2px solid transparent; cursor: pointer; transition: all 0.2s;
+  }
+  .tab-btn.active { color: #00C896; border-bottom-color: #00C896; }
+
+  #alert-box {
+    display: none; margin: 16px 24px 0; padding: 12px 16px;
+    border-radius: 12px; font-size: 13px; line-height: 1.4;
+    cursor: pointer; animation: fadeIn 0.3s ease;
+  }
+  #alert-box.warn { background: rgba(255,80,80,0.15); border: 1px solid rgba(255,80,80,0.4); }
+  #alert-box.ok   { background: rgba(0,200,150,0.15); border: 1px solid rgba(0,200,150,0.4); }
+
+  #tab-main     { padding: 24px; flex: 1; }
+  #tab-history  { padding: 24px; flex: 1; display: none; }
+  #tab-settings { padding: 24px; flex: 1; display: none; }
+
+  #timer-section { text-align: center; margin-bottom: 32px; }
+  #timer-label { font-size: 14px; color: #fff; letter-spacing: 2px; margin-bottom: 8px; text-transform: uppercase; }
+  #timer-display {
+    font-size: 80px; font-weight: 300; letter-spacing: -2px;
+    color: #555; text-shadow: 0 0 30px rgba(85,85,85,0.4);
+    line-height: 1; font-variant-numeric: tabular-nums;
+    transition: color 0.6s, text-shadow 0.6s;
+  }
+  #timer-sub { margin-top: 10px; font-size: 26px; color: rgba(255,255,255,0.35); height: 36px; font-variant-numeric: tabular-nums; }
+  #next-break { margin-top: 10px; font-size: 26px; color: rgba(255,255,255,0.85); height: 36px; font-variant-numeric: tabular-nums; }
+  #next-break span { color: #F5A623; font-weight: 700; }
+
+  #stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 28px; }
+  .stat-card {
+    background: rgba(255,255,255,0.05); border-radius: 16px; padding: 16px;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; gap: 6px;
+    align-items: center; text-align: center;
+  }
+  .stat-icon { display: none; }
+  .stat-name { font-size: 16px; color: #fff; font-weight: 600; letter-spacing: 1px; }
+  .stat-value { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; margin-bottom: 4px; color: #fff; }
+  #stat-drive-val { color: #fff; }
+  #stat-rest-val  { color: #fff; }
+  #btn-grid { display: none; }
+  .action-btn { width: 100%; padding: 10px 6px; border-radius: 10px; font-size: 16px; font-weight: 800; cursor: pointer; transition: all 0.2s; border: 2px solid; }
+
+  #btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  #btn-drive { background: rgba(0,200,150,0.25); border-color: #00C896; color: #00C896; }
+  #btn-drive.active { background: rgba(0,200,150,0.4); border-color: #00ffbe; color: #00ffbe; transform: scale(1.02); }
+  #btn-rest { background: rgba(245,166,35,0.15); border-color: rgba(245,166,35,0.4); color: rgba(245,166,35,0.5); opacity: 0.5; }
+  #btn-rest.available { background: rgba(245,166,35,0.25); border-color: #F5A623; color: #F5A623; opacity: 1; }
+  #btn-rest.active { background: rgba(245,166,35,0.4); border-color: #ffbe40; color: #ffbe40; transform: scale(1.02); opacity: 1; }
+  #btn-end {
+    width: 100%; padding: 16px; border-radius: 16px; font-size: 14px; font-weight: 600;
+    background: rgba(255,255,255,0.03); border: 2px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.2); cursor: not-allowed; transition: all 0.2s; margin-bottom: 8px;
+  }
+  #btn-end.available { background: rgba(255,80,80,0.1); border-color: rgba(255,80,80,0.5); color: #ff7070; cursor: pointer; }
+  #btn-reset { width: 100%; padding: 10px; background: none; border: none; color: rgba(255,255,255,0.2); font-size: 12px; cursor: pointer; }
+
+  #history-label { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 16px; }
+  #history-empty { text-align: center; color: rgba(255,255,255,0.2); padding: 60px 0; font-size: 14px; }
+  #history-list { display: flex; flex-direction: column; gap: 6px; }
+  .hist-item {
+    border-radius: 12px; padding: 13px 16px;
+    border-left: 3px solid;
+    background: rgba(255,255,255,0.04);
+    border-top: 1px solid rgba(255,255,255,0.05);
+    border-right: 1px solid rgba(255,255,255,0.05);
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+  .hist-item.drive { border-left-color: #00C896; }
+  .hist-item.rest  { border-left-color: #F5A623; }
+  .hist-item-row { display: flex; justify-content: space-between; align-items: center; }
+  .hist-item-left { flex: 1; }
+  .hist-type { font-size: 11px; font-weight: 700; letter-spacing: 1px; margin-bottom: 5px; }
+  .hist-item.drive .hist-type { color: #00C896; }
+  .hist-item.rest  .hist-type { color: #F5A623; }
+  .hist-range { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.9); }
+  .hist-duration { display: inline-block; margin-left: 6px; font-size: 13px; color: rgba(255,255,255,0.45); font-weight: 400; }
+  .hist-actions { display: flex; gap: 6px; margin-left: 10px; }
+  .hist-btn {
+    padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+    border: 1px solid; cursor: pointer; background: none; transition: all 0.2s;
+  }
+  .hist-btn.edit  { color: rgba(255,255,255,0.5); border-color: rgba(255,255,255,0.15); }
+  .hist-btn.edit:active  { background: rgba(255,255,255,0.1); }
+  .hist-btn.del   { color: rgba(255,80,80,0.7); border-color: rgba(255,80,80,0.2); }
+  .hist-btn.del:active   { background: rgba(255,80,80,0.1); }
+  /* Inline edit form */
+  .hist-edit-form {
+    margin-top: 10px; padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    display: none;
+  }
+  .hist-edit-form.open { display: block; }
+  .hist-edit-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; flex-wrap: wrap; }
+  .hist-edit-group { display: flex; flex-direction: column; gap: 3px; }
+  .hist-edit-group label { font-size: 10px; color: rgba(255,255,255,0.35); }
+  .hist-edit-group input {
+    width: 64px; padding: 7px 4px; border-radius: 8px; text-align: center;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+    color: #fff; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums;
+    -webkit-appearance: none;
+  }
+  .hist-edit-group input:focus { outline: none; border-color: #00C896; background: rgba(0,200,150,0.08); }
+  .hist-edit-colon { font-size: 18px; color: rgba(255,255,255,0.3); padding-bottom: 8px; }
+  .hist-edit-sep { font-size: 12px; color: rgba(255,255,255,0.25); padding-bottom: 8px; }
+  .hist-save-btn {
+    width: 100%; padding: 9px; border-radius: 9px;
+    background: rgba(0,200,150,0.12); border: 1px solid rgba(0,200,150,0.3);
+    color: #00C896; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  #history-summary {
+    margin-top: 20px; padding: 16px;
+    background: rgba(255,255,255,0.04); border-radius: 16px; border: 1px solid rgba(255,255,255,0.06);
+    display: none;
+  }
+  #history-summary-label { font-size: 11px; color: rgba(255,255,255,0.4); margin-bottom: 12px; letter-spacing: 1px; text-transform: uppercase; }
+  #history-summary-vals { display: flex; gap: 20px; }
+  .summary-item div:first-child { font-size: 10px; margin-bottom: 2px; }
+  .summary-item div:last-child { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* Settings */
+  .settings-section { margin-bottom: 28px; }
+  .settings-section-title { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 12px; }
+  .settings-row { background: rgba(255,255,255,0.05); border-radius: 14px; padding: 16px; border: 1px solid rgba(255,255,255,0.08); }
+  .settings-row-label { font-size: 13px; color: rgba(255,255,255,0.85); margin-bottom: 6px; font-weight: 600; }
+  .settings-row-desc { font-size: 11px; color: rgba(255,255,255,0.35); margin-bottom: 14px; line-height: 1.5; }
+  .settings-inputs { display: flex; gap: 10px; align-items: flex-end; }
+  .settings-input-group { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .settings-input-group label { font-size: 10px; color: rgba(255,255,255,0.4); letter-spacing: 1px; }
+  .settings-input-group input {
+    width: 68px; padding: 10px 6px; border-radius: 10px; text-align: center;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+    color: #fff; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums;
+    -webkit-appearance: none; appearance: none;
+  }
+  .settings-input-group input:focus { outline: none; border-color: #00C896; background: rgba(0,200,150,0.08); }
+  .settings-colon { font-size: 24px; font-weight: 200; color: rgba(255,255,255,0.3); padding-bottom: 10px; }
+  .settings-current { font-size: 12px; color: rgba(255,255,255,0.3); margin-top: 12px; }
+  .settings-current span { color: #00C896; font-weight: 600; }
+  #btn-save-settings {
+    width: 100%; padding: 16px; border-radius: 14px;
+    background: rgba(0,200,150,0.12); border: 2px solid rgba(0,200,150,0.35);
+    color: #00C896; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s;
+  }
+  #btn-save-settings:active { background: rgba(0,200,150,0.22); }
+  #save-msg { text-align: center; font-size: 13px; color: #00C896; margin-top: 12px; min-height: 20px; opacity: 0; transition: opacity 0.4s; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div>
+      <div id="header-title-sub" style="font-size:13px;color:rgba(255,255,255,0.5);letter-spacing:1px;"></div>
+      <div id="header-title" style="font-size:22px;font-weight:800;letter-spacing:-0.5px;"></div>
+    </div>
+    <div id="status-badge">
+      <div id="status-dot"></div>
+      <span id="status-label">待機中</span>
+    </div>
+  </div>
+
+  <div id="tabs">
+    <button class="tab-btn active" onclick="switchTab('main')">メイン</button>
+    <button class="tab-btn" onclick="switchTab('history')">📋 履歴</button>
+    <button class="tab-btn" onclick="switchTab('settings')">⚙️ 設定</button>
+  </div>
+
+  <div id="alert-box" onclick="closeAlert()"></div>
+
+  <!-- Main -->
+  <div id="tab-main">
+    <div id="timer-section">
+      <div id="timer-label">経過時間</div>
+      <div id="timer-display">00:00:00</div>
+      <div id="next-break"></div>
+      <div id="timer-sub"></div>
+    </div>
+    <div id="stats-grid">
+      <div class="stat-card">
+        <div class="stat-name">運行</div>
+        <div class="stat-value" id="stat-drive-val">0時間0分</div>
+        <button class="action-btn" id="btn-drive" onclick="handleDrive()">運行開始</button>
+      </div>
+      <div class="stat-card">
+        <div class="stat-name">休憩</div>
+        <div class="stat-value" id="stat-rest-val">0時間0分</div>
+        <button class="action-btn" id="btn-rest" onclick="handleRest()">休憩開始</button>
+      </div>
+    </div>
+    <button id="btn-end" onclick="handleEnd()">業務終了</button>
+  </div>
+
+  <!-- History -->
+  <div id="tab-history">
+    <div id="history-label">履歴</div>
+    <div id="history-empty">まだ記録がありません</div>
+    <div id="history-list"></div>
+    <div id="history-summary">
+      <div id="history-summary-label">本日の合計</div>
+      <div id="history-summary-vals">
+        <div class="summary-item">
+          <div style="color:#00C896;font-size:10px">運行</div>
+          <div style="color:#00C896" id="sum-drive">0時間0分</div>
+        </div>
+        <div class="summary-item">
+          <div style="color:#F5A623;font-size:10px">休憩</div>
+          <div style="color:#F5A623" id="sum-rest">0時間0分</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div id="tab-settings">
+    <div class="settings-section">
+      <div class="settings-section-title">⚠️ 連続運転警告</div>
+      <div class="settings-row">
+        <div class="settings-row-label">連続運転の警告時間</div>
+        <div class="settings-row-desc">この時間を超えると警告アラートが表示されます</div>
+        <div class="settings-inputs">
+          <div class="settings-input-group">
+            <label>時間</label>
+            <input type="number" id="set-drive-h" min="0" max="23" value="6">
+          </div>
+          <div class="settings-colon">:</div>
+          <div class="settings-input-group">
+            <label>分</label>
+            <input type="number" id="set-drive-m" min="0" max="59" value="0">
+          </div>
+        </div>
+        <div class="settings-current">現在の設定: <span id="cur-drive-alert">6時間0分</span></div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">休憩時間の目標</div>
+      <div class="settings-row">
+        <div class="settings-row-label">休憩時間の達成目標</div>
+        <div class="settings-row-desc">この時間を超えると達成通知が表示されます</div>
+        <div class="settings-inputs">
+          <div class="settings-input-group">
+            <label>時間</label>
+            <input type="number" id="set-rest-h" min="0" max="23" value="2">
+          </div>
+          <div class="settings-colon">:</div>
+          <div class="settings-input-group">
+            <label>分</label>
+            <input type="number" id="set-rest-m" min="0" max="59" value="5">
+          </div>
+        </div>
+        <div class="settings-current">現在の設定: <span id="cur-rest-goal">2時間5分</span></div>
+      </div>
+    </div>
+
+    <button id="btn-save-settings" onclick="saveSettings()">✓ 設定を保存</button>
+    <div id="save-msg">✅ 保存しました</div>
+  </div>
+</div>
+
+<script>
+  // デフォルト設定
+  let DRIVE_ALERT = 6 * 3600;
+  let BREAK_GOAL  = 2 * 3600 + 5 * 60;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('driverlog_settings') || '{}');
+    if (saved.driveAlert) DRIVE_ALERT = saved.driveAlert;
+    if (saved.breakGoal)  BREAK_GOAL  = saved.breakGoal;
+  } catch(e) {}
+
+  let mode = 'idle';
+  let driveTotal = 0, restTotal = 0, currentSec = 0, continuousDrive = 0;
+  let logs = [];
+  let intervalId = null, startTime = null, sessionStart = null;
+
+  const COLORS = { driving: '#00C896', resting: '#F5A623', idle: '#555' };
+  const BGSMAP = {
+    driving: 'linear-gradient(135deg, #0d0d0d 0%, #141414 100%)',
+    resting: 'linear-gradient(135deg, #0d0d0d 0%, #141414 100%)',
+    idle:    'linear-gradient(135deg, #0d0d0d 0%, #141414 100%)',
+  };
+
+  function formatTime(s) {
+    return [Math.floor(s/3600), Math.floor((s%3600)/60), s%60].map(v=>String(v).padStart(2,'0')).join(':');
+  }
+  function formatShort(s) {
+    return `${Math.floor(s/3600)}時間${Math.floor((s%3600)/60)}分`;
+  }
+  function formatDuration(s) {
+    return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+  }
+  function ts(d) {
+    if (!d) return '--:--';
+    return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  }
+
+  function setMode(m) {
+    mode = m;
+    const color = COLORS[mode];
+    document.body.style.background = BGSMAP[mode];
+    document.getElementById('status-dot').style.cssText = `background:${color};box-shadow:0 0 8px ${color}`;
+    document.getElementById('status-dot').className = mode !== 'idle' ? 'active' : '';
+    document.getElementById('status-label').style.color = color;
+    document.getElementById('status-label').textContent = mode==='driving'?'運行中':mode==='resting'?'休憩中':'待機中';
+    document.getElementById('timer-display').style.color = color;
+    document.getElementById('timer-display').style.textShadow = `0 0 30px ${color}60`;
+    document.getElementById('timer-label').textContent = mode==='driving'?'現在の運行時間':mode==='resting'?'現在の休憩時間':'経過時間';
+    document.getElementById('btn-drive').className = 'action-btn'+(mode==='driving'?' active':'');
+    document.getElementById('btn-rest').className  = 'action-btn'+(mode==='resting'?' active':mode==='driving'?' available':'');
+    document.getElementById('btn-end').className   = mode!=='idle'?'available':'';
+    document.querySelectorAll('.tab-btn.active').forEach(b=>{ b.style.color=color; b.style.borderBottomColor=color; });
+  }
+
+  function tick() {
+    currentSec = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('timer-display').textContent = formatTime(currentSec);
+    const sub = document.getElementById('timer-sub');
+
+    if (mode === 'driving') {
+      continuousDrive = currentSec;
+      if (continuousDrive >= DRIVE_ALERT) {
+        sub.innerHTML = `<span style="color:#ff5050">⚠️ 要休憩</span>`;
+        if (continuousDrive % 60 === 0) showAlert(`⚠️ 連続運転${formatShort(DRIVE_ALERT)}経過！休憩を取ってください。`, 'warn');
+      } else {
+        sub.textContent = '';
+      }
+      // 次の休憩時刻 = 最後の休憩終了時刻 + DRIVE_ALERT
+      const lastRest = logs.filter(l=>l.type==='rest').slice(-1)[0];
+      const baseTime = lastRest ? lastRest.end : sessionStart;
+      if (baseTime) {
+        const nextBreakTime = new Date(baseTime.getTime() + DRIVE_ALERT * 1000);
+        const hh = String(nextBreakTime.getHours()).padStart(2,'0');
+        const mm = String(nextBreakTime.getMinutes()).padStart(2,'0');
+        document.getElementById('next-break').innerHTML = `次の休憩 <span>${hh}:${mm}</span>`;
+      }
+    } else {
+      document.getElementById('next-break').textContent = '';
+    }
+    if (mode === 'resting') {
+      sub.textContent = '';
+      if (currentSec >= BREAK_GOAL) {
+        document.getElementById('next-break').innerHTML = `<span style="color:#00C896">✅ 達成！</span>`;
+        if (currentSec === BREAK_GOAL) showAlert(`✅ 休憩時間${formatShort(BREAK_GOAL)}達成しました！`, 'ok');
+      } else {
+        const remain = formatShort(BREAK_GOAL - currentSec);
+        document.getElementById('next-break').innerHTML = `休憩時間あと <span>${remain}</span>`;
+      }
+    }
+    updateStats();
+  }
+
+  function updateStats() {
+    const tw = driveTotal + (mode==='driving' ? currentSec : 0);
+    const tr = restTotal  + (mode==='resting' ? currentSec : 0);
+    document.getElementById('stat-drive-val').textContent = formatShort(tw);
+    document.getElementById('stat-rest-val').textContent  = formatShort(tr);
+    document.getElementById('sum-drive').textContent = formatShort(tw);
+    document.getElementById('sum-rest').textContent  = formatShort(tr);
+  }
+
+  function startTimer() {
+    clearInterval(intervalId);
+    // sessionStartからの経過をそのままstartTimeとして使う
+    startTime = sessionStart ? sessionStart.getTime() : Date.now();
+    intervalId = setInterval(tick, 1000);
+  }
+
+  function handleDrive() {
+    if (mode === 'driving') return;
+    if (mode === 'resting') {
+      restTotal += currentSec;
+      logs.push({ type:'rest', sec:currentSec, start:sessionStart, end:new Date() });
+      continuousDrive = 0;
+    }
+    currentSec = 0; sessionStart = new Date();
+    document.getElementById('timer-sub').textContent = '';
+    closeAlert(); setMode('driving'); startTimer(); renderHistory();
+  }
+
+  function handleRest() {
+    if (mode !== 'driving') return;
+    driveTotal += currentSec;
+    logs.push({ type:'drive', sec:currentSec, start:sessionStart, end:new Date() });
+    currentSec = 0; sessionStart = new Date();
+    document.getElementById('timer-sub').textContent = '';
+    closeAlert(); setMode('resting'); startTimer(); renderHistory();
+  }
+
+  function handleEnd() {
+    if (mode === 'idle') return;
+    if (mode==='driving') { driveTotal+=currentSec; logs.push({type:'drive',sec:currentSec,start:sessionStart,end:new Date()}); }
+    if (mode==='resting') { restTotal+=currentSec;  logs.push({type:'rest', sec:currentSec,start:sessionStart,end:new Date()}); }
+    clearInterval(intervalId);
+    currentSec=0; continuousDrive=0; sessionStart=null;
+    document.getElementById('timer-display').textContent='00:00:00';
+    document.getElementById('timer-sub').textContent='';
+    document.getElementById('next-break').textContent='';
+    closeAlert(); setMode('idle'); updateStats(); renderHistory();
+  }
+
+  function handleReset() {
+    clearInterval(intervalId);
+    mode='idle'; driveTotal=0; restTotal=0; currentSec=0; continuousDrive=0; logs=[]; sessionStart=null;
+    document.getElementById('timer-display').textContent='00:00:00';
+    document.getElementById('timer-sub').textContent='';
+    document.getElementById('next-break').textContent='';
+    closeAlert(); setMode('idle'); updateStats(); renderHistory();
+  }
+
+  function showAlert(msg, type) {
+    const el = document.getElementById('alert-box');
+    el.textContent = msg + ' （タップで閉じる）';
+    el.className = type; el.style.display = 'block';
+  }
+  function closeAlert() { document.getElementById('alert-box').style.display='none'; }
+
+  function switchTab(tab) {
+    ['main','history','settings'].forEach(t => {
+      document.getElementById('tab-'+t).style.display = t===tab ? 'block' : 'none';
+    });
+    if (tab === 'history') renderHistory();
+    const tabNames = ['main','history','settings'];
+    const color = COLORS[mode];
+    document.querySelectorAll('.tab-btn').forEach((b, i) => {
+      const active = tabNames[i] === tab;
+      b.classList.toggle('active', active);
+      b.style.color = active ? color : '';
+      b.style.borderBottomColor = active ? color : '';
+    });
+    if (tab === 'settings') renderSettingsForm();
+  }
+
+  function recalcTotals() {
+    driveTotal = logs.filter(l=>l.type==='drive').reduce((s,l)=>s+l.sec,0);
+    restTotal  = logs.filter(l=>l.type==='rest' ).reduce((s,l)=>s+l.sec,0);
+    // タイマーが動いている場合、sessionStartから現在までの経過秒に再同期
+    if (mode !== 'idle' && sessionStart) {
+      const elapsed = Math.floor((Date.now() - sessionStart.getTime()) / 1000);
+      currentSec = elapsed;
+      // startTimeを再設定することでtick()も正しい値を使うようになる
+      startTime = sessionStart.getTime();
+    }
+    updateStats();
+  }
+
+  function deleteLog(idx) {
+    const removed = logs[idx];
+    logs.splice(idx, 1);
+
+    // 運行中に休憩履歴を削除 → sessionStartを削除した休憩秒数分だけ前にずらしてタイマーに反映
+    // 休憩中に運行履歴を削除 → 同様にずらす
+    if (mode !== 'idle' && sessionStart) {
+      sessionStart = new Date(sessionStart.getTime() - removed.sec * 1000);
+      startTime = sessionStart.getTime();
+    }
+
+    driveTotal = logs.filter(l=>l.type==='drive').reduce((s,l)=>s+l.sec,0);
+    restTotal  = logs.filter(l=>l.type==='rest' ).reduce((s,l)=>s+l.sec,0);
+    updateStats();
+    renderHistory();
+  }
+
+  function openEdit(idx) {
+    // close all other open forms first
+    document.querySelectorAll('.hist-edit-form.open').forEach(f => f.classList.remove('open'));
+    const form = document.getElementById('edit-form-' + idx);
+    if (form) form.classList.add('open');
+  }
+
+  function saveEdit(idx) {
+    const l = logs[idx];
+    const sh = parseInt(document.getElementById('edit-sh-'+idx).value)||0;
+    const sm = parseInt(document.getElementById('edit-sm-'+idx).value)||0;
+    const eh = parseInt(document.getElementById('edit-eh-'+idx).value)||0;
+    const em = parseInt(document.getElementById('edit-em-'+idx).value)||0;
+
+    // Build new start/end preserving date, only changing time
+    const newStart = l.start ? new Date(l.start) : new Date(l.end);
+    newStart.setHours(sh, sm, 0, 0);
+    const newEnd = new Date(l.end);
+    newEnd.setHours(eh, em, 0, 0);
+
+    // If end < start, assume next day
+    let diffSec = Math.floor((newEnd - newStart) / 1000);
+    if (diffSec < 0) diffSec += 24 * 3600;
+
+    logs[idx] = { ...l, start: newStart, end: newEnd, sec: diffSec };
+    recalcTotals();
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const list    = document.getElementById('history-list');
+    const empty   = document.getElementById('history-empty');
+    const summary = document.getElementById('history-summary');
+    if (logs.length === 0) { empty.style.display=''; list.innerHTML=''; summary.style.display='none'; return; }
+    empty.style.display = 'none';
+    summary.style.display = '';
+
+    // Show all logs newest first, with real index in logs array
+    list.innerHTML = logs.slice().reverse().map((l, revIdx) => {
+      const idx = logs.length - 1 - revIdx; // real index in logs[]
+      const isDrive = l.type === 'drive';
+      const sh = l.start ? String(l.start.getHours()).padStart(2,'0') : '00';
+      const sm = l.start ? String(l.start.getMinutes()).padStart(2,'0') : '00';
+      const eh = l.end   ? String(l.end.getHours()).padStart(2,'0')   : '00';
+      const em = l.end   ? String(l.end.getMinutes()).padStart(2,'0') : '00';
+      return `<div class="hist-item ${isDrive?'drive':'rest'}">
+        <div class="hist-item-row">
+          <div class="hist-item-left">
+            <div class="hist-type">${isDrive?'運行':'休憩'}</div>
+            <div class="hist-range">${ts(l.start)} ～ ${ts(l.end)}<span class="hist-duration">（${formatDuration(l.sec)}）</span></div>
+          </div>
+          <div class="hist-actions">
+            <button class="hist-btn edit" onclick="openEdit(${idx})">修正</button>
+            <button class="hist-btn del"  onclick="deleteLog(${idx})">削除</button>
+          </div>
+        </div>
+        <div class="hist-edit-form" id="edit-form-${idx}">
+          <div class="hist-edit-row">
+            <div class="hist-edit-group">
+              <label>開始 時</label>
+              <input type="number" id="edit-sh-${idx}" min="0" max="23" value="${sh}">
+            </div>
+            <div class="hist-edit-colon">:</div>
+            <div class="hist-edit-group">
+              <label>開始 分</label>
+              <input type="number" id="edit-sm-${idx}" min="0" max="59" value="${sm}">
+            </div>
+            <div class="hist-edit-sep">〜</div>
+            <div class="hist-edit-group">
+              <label>終了 時</label>
+              <input type="number" id="edit-eh-${idx}" min="0" max="23" value="${eh}">
+            </div>
+            <div class="hist-edit-colon">:</div>
+            <div class="hist-edit-group">
+              <label>終了 分</label>
+              <input type="number" id="edit-em-${idx}" min="0" max="59" value="${em}">
+            </div>
+          </div>
+          <button class="hist-save-btn" onclick="saveEdit(${idx})">✓ 保存</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderSettingsForm() {
+    document.getElementById('set-drive-h').value = Math.floor(DRIVE_ALERT/3600);
+    document.getElementById('set-drive-m').value = Math.floor((DRIVE_ALERT%3600)/60);
+    document.getElementById('set-rest-h').value  = Math.floor(BREAK_GOAL/3600);
+    document.getElementById('set-rest-m').value  = Math.floor((BREAK_GOAL%3600)/60);
+    document.getElementById('cur-drive-alert').textContent = formatShort(DRIVE_ALERT);
+    document.getElementById('cur-rest-goal').textContent   = formatShort(BREAK_GOAL);
+  }
+
+  function saveSettings() {
+    const dh = Math.max(0, parseInt(document.getElementById('set-drive-h').value)||0);
+    const dm = Math.min(59, Math.max(0, parseInt(document.getElementById('set-drive-m').value)||0));
+    const rh = Math.max(0, parseInt(document.getElementById('set-rest-h').value)||0);
+    const rm = Math.min(59, Math.max(0, parseInt(document.getElementById('set-rest-m').value)||0));
+    DRIVE_ALERT = Math.max(60, dh*3600 + dm*60);
+    BREAK_GOAL  = Math.max(60, rh*3600 + rm*60);
+    try { localStorage.setItem('driverlog_settings', JSON.stringify({driveAlert:DRIVE_ALERT, breakGoal:BREAK_GOAL})); } catch(e){}
+    renderSettingsForm();
+    const msg = document.getElementById('save-msg');
+    msg.style.opacity = '1';
+    setTimeout(()=>{ msg.style.opacity='0'; }, 2000);
+  }
+
+  // Init
+  const DAYS = ['日','月','火','水','木','金','土'];
+  const now = new Date();
+  const mm = now.getMonth()+1, dd = now.getDate(), day = DAYS[now.getDay()];
+  document.getElementById('header-title-sub').textContent = `${now.getFullYear()}年`;
+  document.getElementById('header-title').textContent = `${mm}月${dd}日（${day}）`;
+  setMode('idle');
+  updateStats();
+  renderHistory();
+  renderSettingsForm();
+</script>
+</body>
+</html>
